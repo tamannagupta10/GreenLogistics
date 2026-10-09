@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../api/axios.js";
 
-const vehicleOptions = ["2W", "car-petrol", "car-diesel", "EV"];
+const vehicleOptions = ["2W", "car-petrol", "car-diesel", "truck-diesel", "EV"];
 
 export default function NewDelivery() {
   const navigate = useNavigate();

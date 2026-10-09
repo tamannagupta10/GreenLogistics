@@ -10,13 +10,16 @@ export default function Reports() {
   useEffect(() => {
     setLoading(true);
     api
-      .get("/deliveries")
-      .then((res) => setDeliveries(res.data ?? []))
+      .get("/deliveries", { params: { range } })
+      .then((res) => {
+        setErrorMsg("");
+        setDeliveries(res.data ?? []);
+      })
       .catch(() =>
-        setErrorMsg("Backend not reachable yet — connect GET /deliveries.")
+        setErrorMsg("Could not load deliveries — is the backend running?")
       )
       .finally(() => setLoading(false));
-  }, []);
+  }, [range]);
 
   return (
     <div>
@@ -74,10 +77,10 @@ export default function Reports() {
                   {d.pickup} → {d.destination}
                 </td>
                 <td className="px-4 py-3 data-figure">
-                  {d.totalDistance} km
+                  {d.optimizedRoute ? `${d.totalDistance} km` : "—"}
                 </td>
                 <td className="px-4 py-3 data-figure">
-                  {d.totalCarbon} kg
+                  {d.optimizedRoute ? `${d.totalCarbon} kg` : "—"}
                 </td>
                 <td className="px-4 py-3">{d.vehicle}</td>
                 <td className="px-4 py-3 text-slate-soft">

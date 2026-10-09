@@ -33,7 +33,9 @@ export default function AIAssistantChat() {
         ...m,
         {
           role: "assistant",
-          text: "Backend not reachable yet — connect POST /ai-suggestion.",
+          text:
+            err.response?.data?.message ||
+            "Couldn't reach the backend — is it running on port 5000?",
         },
       ]);
     } finally {

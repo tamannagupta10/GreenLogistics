@@ -1,44 +1,19 @@
-// backend/server.js
+// server.js - entry point:  npm run dev
+require("dotenv").config(); // must run before anything reads process.env
 
-const express = require('express');
-const dotenv = require('dotenv');
-const connectDB = require('./config/db');
-const RouteModel = require('./models/RouteModel');
+const connectDB = require("./config/db");
+const app = require("./app");
+const { seedVehicleProfiles } = require("./services/vehicleProfiles");
 
-dotenv.config();
+if (!process.env.JWT_SECRET) {
+  console.error("JWT_SECRET is missing. Add a long random string to BACKEND/.env");
+  process.exit(1);
+}
 
+const PORT = process.env.PORT || 5000;
 
-const app = express();
-
-
-app.use(express.json());
-
-
-app.get('/api/test', (req, res) => {
-  res.status(200).json({ message: 'Green Logistics backend is running and DB is connected!' });
-});
-
-app.post('/api/routes', async (req, res) => {
-  try {
-    const { startLocation, endLocation, distance } = req.body;
-    
-    const newRoute = await RouteModel.create({
-      startLocation,
-      endLocation,
-      distance
-    });
-
-    res.status(201).json(newRoute);
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
-});
-
-const PORT = process.env.PORT;
-
-app.listen(PORT, async () => {
-
-  await connectDB();
-
-  console.log(`Server running on port ${PORT}`);
-});
+(async () => {
+  await connectDB(); // connect first, then accept traffic
+  await seedVehicleProfiles(); // inserts default VehicleProfiles if missing
+  app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+})();

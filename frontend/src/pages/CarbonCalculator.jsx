@@ -1,7 +1,7 @@
 import { useState } from "react";
 import api from "../api/axios.js";
 
-const vehicleOptions = ["2W", "car-petrol", "car-diesel", "EV"];
+const vehicleOptions = ["2W", "car-petrol", "car-diesel", "truck-diesel", "EV"];
 
 export default function CarbonCalculator() {
   const [form, setForm] = useState({

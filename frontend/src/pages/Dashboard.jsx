@@ -23,7 +23,7 @@ export default function Dashboard() {
       .get("/dashboard")
       .then((res) => setSummary(res.data))
       .catch(() =>
-        setErrorMsg("Backend not reachable yet — connect GET /dashboard.")
+        setErrorMsg("Could not load the dashboard — is the backend running?")
       )
       .finally(() => setLoading(false));
   }, []);

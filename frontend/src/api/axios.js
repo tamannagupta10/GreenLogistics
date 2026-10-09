@@ -1,8 +1,8 @@
 import axios from "axios";
 
-// Backend runs on PORT=5000 per .env — adjust if it changes
+// Backend URL: set VITE_API_URL in frontend/.env for deployment; defaults to local backend.
 const api = axios.create({
-  baseURL: "http://localhost:5000",
+  baseURL: import.meta.env.VITE_API_URL || "http://localhost:5000",
   headers: {
     "Content-Type": "application/json",
   },
@@ -16,5 +16,19 @@ api.interceptors.request.use((config) => {
   }
   return config;
 });
+
+// If the token has expired, send the user back to login
+api.interceptors.response.use(
+  (r) => r,
+  (err) => {
+    const path = window.location.pathname;
+    if (err.response?.status === 401 && !["/login", "/signup", "/"].includes(path)) {
+      localStorage.removeItem("gl_token");
+      localStorage.removeItem("gl_user");
+      window.location.assign("/login");
+    }
+    return Promise.reject(err);
+  }
+);
 
 export default api;
