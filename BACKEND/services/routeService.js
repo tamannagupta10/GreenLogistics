@@ -9,35 +9,113 @@ const { httpError } = require("../middleware/errorHandler");
 const { ROAD_CLASSES, inferSpeedRatio } = require("./carbonModel");
 const { decimate } = require("../utils/geo");
 
-const OSRM = () => process.env.OSRM_BASE_URL || "https://router.project-osrm.org";
+
+    const OSRM = () => process.env.OSRM_BASE_URL || "https://router.project-osrm.org";
 const NOMINATIM = () => process.env.NOMINATIM_BASE_URL || "https://nominatim.openstreetmap.org";
 const ELEVATION = () => process.env.ELEVATION_URL || "https://api.open-meteo.com/v1/elevation";
-const UA = "GreenLogistics/1.0 (student project)"; // Nominatim requires an identifying UA
+
+const CONTACT_EMAIL = () => (process.env.NOMINATIM_CONTACT_EMAIL || "").trim();
+
+const UA = () =>
+  `GreenLogistics/1.0 (${CONTACT_EMAIL() || "student project"})`;
+
+// Cache geocoding results and queue requests to avoid hitting Nominatim too quickly.
+const geocodeCache = new Map();
+let nominatimQueue = Promise.resolve();
+let lastNominatimRequestAt = 0;
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function enqueueNominatim(taskFn) {
+  const task = nominatimQueue.then(async () => {
+    const waitMs = Math.max(
+      0,
+      1100 - (Date.now() - lastNominatimRequestAt)
+    );
+
+    if (waitMs > 0) await sleep(waitMs);
+
+    lastNominatimRequestAt = Date.now();
+    return taskFn();
+  });
+
+  nominatimQueue = task.catch(() => undefined);
+  return task;
+}
 
 async function getJson(url, label, extraHeaders = {}) {
   let res;
+
   try {
     res = await fetch(url, {
-      headers: { "User-Agent": UA, Accept: "application/json", ...extraHeaders },
-      signal: AbortSignal.timeout(20_000),
+      headers: {
+        "User-Agent": UA(),
+        Accept: "application/json",
+        ...extraHeaders,
+      },
+      signal: AbortSignal.timeout(20000),
     });
   } catch (e) {
+    console.error(`${label} request failed:`, e.message);
     throw httpError(502, `${label} is unreachable right now. Try again shortly.`);
   }
-  if (!res.ok) throw httpError(502, `${label} returned an error (${res.status}).`);
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    console.error(`${label} response ${res.status}: ${body.slice(0, 500)}`);
+    throw httpError(502, `${label} returned an error (${res.status}).`);
+  }
+
   return res.json();
 }
 
-// "Indore warehouse" -> { lat, lng }
+// Geocode a place name into latitude and longitude.
 async function geocode(query) {
-  const url = `${NOMINATIM()}/search?format=jsonv2&limit=1&q=${encodeURIComponent(query)}`;
-  const results = await getJson(url, "Geocoding service");
-  if (!Array.isArray(results) || results.length === 0) {
-    throw httpError(422, `Couldn't find "${query}" on the map. Try a more specific place name.`);
-  }
-  return { lat: Number(results[0].lat), lng: Number(results[0].lon) };
-}
+  const cacheKey = String(query).trim().toLowerCase();
 
+  if (geocodeCache.has(cacheKey)) {
+    return geocodeCache.get(cacheKey);
+  }
+
+  const lookup = enqueueNominatim(async () => {
+    const params = new URLSearchParams({
+      format: "jsonv2",
+      limit: "1",
+      q: String(query).trim(),
+    });
+
+    if (CONTACT_EMAIL()) {
+      params.set("email", CONTACT_EMAIL());
+    }
+
+    const url = `${NOMINATIM()}/search?${params.toString()}`;
+    const results = await getJson(url, "Geocoding service");
+
+    if (!Array.isArray(results) || results.length === 0) {
+      throw httpError(
+        422,
+        `Couldn't find "${query}" on the map. Try a more specific place name.`
+      );
+    }
+
+    return {
+      lat: Number(results[0].lat),
+      lng: Number(results[0].lon),
+    };
+  });
+
+  // Save the pending request too, so duplicate requests share one lookup.
+  geocodeCache.set(cacheKey, lookup);
+
+  try {
+    const coordinates = await lookup;
+    geocodeCache.set(cacheKey, coordinates);
+    return coordinates;
+  } catch (error) {
+    geocodeCache.delete(cacheKey);
+    throw error;
+  }
+}
 // ---- road-class heuristic ---------------------------------------------------
 // OSRM's public API doesn't expose OSM highway/surface tags per step, so we infer
 // a class from the road reference + typical speed. To use real OSM tags, replace
