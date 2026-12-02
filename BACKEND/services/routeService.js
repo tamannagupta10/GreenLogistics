@@ -10,7 +10,7 @@ const { ROAD_CLASSES, inferSpeedRatio } = require("./carbonModel");
 const { decimate } = require("../utils/geo");
 
 
-    const OSRM = () => process.env.OSRM_BASE_URL || "https://router.project-osrm.org";
+const OSRM = () => process.env.OSRM_BASE_URL || "https://router.project-osrm.org";
 const NOMINATIM = () => process.env.NOMINATIM_BASE_URL || "https://nominatim.openstreetmap.org";
 const ELEVATION = () => process.env.ELEVATION_URL || "https://api.open-meteo.com/v1/elevation";
 
