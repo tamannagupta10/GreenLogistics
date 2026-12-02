@@ -70,41 +70,43 @@ async function getJson(url, label, extraHeaders = {}) {
 }
 
 // Geocode a place name into latitude and longitude.
+
+    
+
+ 
 async function geocode(query) {
   const cacheKey = String(query).trim().toLowerCase();
 
   if (geocodeCache.has(cacheKey)) {
-    return geocodeCache.get(cacheKey);
+    return await geocodeCache.get(cacheKey);
   }
 
-  const lookup = enqueueNominatim(async () => {
+  const lookup = (async () => {
     const params = new URLSearchParams({
-      format: "jsonv2",
-      limit: "1",
-      q: String(query).trim(),
+      name: String(query).trim(),
+      count: "1",
+      language: "en",
     });
 
-    if (CONTACT_EMAIL()) {
-      params.set("email", CONTACT_EMAIL());
-    }
+    const url =
+      `https://geocoding-api.open-meteo.com/v1/search?${params.toString()}`;
 
-    const url = `${NOMINATIM()}/search?${params.toString()}`;
-    const results = await getJson(url, "Geocoding service");
+    const data = await getJson(url, "Geocoding service");
+    const results = data?.results;
 
     if (!Array.isArray(results) || results.length === 0) {
       throw httpError(
         422,
-        `Couldn't find "${query}" on the map. Try a more specific place name.`
+        `Couldn't find "${query}" on the map. Try a city or a more specific place name.`
       );
     }
 
     return {
-      lat: Number(results[0].lat),
-      lng: Number(results[0].lon),
+      lat: Number(results[0].latitude),
+      lng: Number(results[0].longitude),
     };
-  });
+  })();
 
-  // Save the pending request too, so duplicate requests share one lookup.
   geocodeCache.set(cacheKey, lookup);
 
   try {
@@ -116,6 +118,7 @@ async function geocode(query) {
     throw error;
   }
 }
+
 // ---- road-class heuristic ---------------------------------------------------
 // OSRM's public API doesn't expose OSM highway/surface tags per step, so we infer
 // a class from the road reference + typical speed. To use real OSM tags, replace
